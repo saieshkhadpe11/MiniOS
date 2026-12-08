@@ -1,8 +1,61 @@
 # MiniOS
 
-MiniOS is a command-line CPU scheduling simulator for comparing how six scheduling
-policies run the same workload. Phase 1 contains the C++11 engine, a JSON command-line
-interface, and Python standard-library tests.
+MiniOS is a CPU scheduling simulator for comparing six policies on the same
+workload. Use the C++11 command-line engine directly or explore schedules in the
+Streamlit dashboard. The dashboard runs the same engine for every simulation.
+
+## Dashboard setup on Windows
+
+From the repository root in PowerShell, with Python 3.9 and MinGW on PATH:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+New-Item -ItemType Directory -Force build | Out-Null
+g++ -std=c++11 -Wall -Wextra -Wpedantic -Werror src/main.cpp src/scheduler.cpp -o build/minios.exe
+.\launch-dashboard.cmd
+```
+
+Open [http://localhost:8501](http://localhost:8501). The launcher forwards
+Streamlit flags, such as `--server.port 8502`. Press Ctrl+C in the terminal to stop
+the dashboard. The virtual environment does not need to be activated.
+
+## Dashboard setup on Linux
+
+```bash
+python3.9 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+mkdir -p build
+g++ -std=c++11 -Wall -Wextra -Wpedantic -Werror src/main.cpp src/scheduler.cpp -o build/minios
+.venv/bin/python -m streamlit run dashboard/app.py
+```
+
+The app looks for `build/minios.exe` on Windows and `build/minios` on Linux.
+Set `MINIOS_BIN` to use a different engine. For the dashboard, relative paths in
+that variable are resolved from the repository root.
+
+## Using the dashboard
+
+Edit the workload in the grid, load one of four samples, or generate a workload
+using a seed and process count. The same seed and count reproduce the same rows.
+Run one policy or compare all six on the same workload. The resulting charts show
+averages over completed processes, context switches, and execution and idle
+intervals. Hover over intervals for exact times. In comparison mode, select a
+policy to inspect its individual timeline and process table.
+
+CSV contains one row per process and algorithm, with aggregate metrics repeated
+on each row. JSON contains the original engine result for a single run or an array
+of engine results for a comparison, including their full timelines. Both exports
+use the last completed run. Each engine call has a 10-second timeout. Very large
+workloads, especially with small Round Robin quanta, can generate large timelines.
+
+Run the Phase 1 and dashboard integration tests after building the engine:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+On Linux, use `.venv/bin/python` for the same command.
 
 ## Build and run on Windows
 
