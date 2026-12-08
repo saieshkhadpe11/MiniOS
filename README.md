@@ -1,5 +1,7 @@
 # MiniOS v1.0.0
 
+[![Launch Live Demo](https://img.shields.io/badge/Launch_Live_Demo-Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://minios-simulator.streamlit.app/)
+
 **An interactive CPU scheduling simulator for operating systems education.**
 
 MiniOS lets you build a workload, compare six scheduling policies, and inspect
@@ -7,6 +9,16 @@ exactly when each process runs or waits. A dependency-free C++11 engine implemen
 the policies. The Python 3.9 dashboard uses Streamlit for the interface, Plotly
 for interactive charts, and pandas for tables. The dashboard and benchmark runner
 call the same executable through Python's subprocess API.
+
+## Live Demo
+
+Students, professors, and recruiters can [launch MiniOS](https://minios-simulator.streamlit.app/)
+directly in their browser without installing anything. Try a sample workload,
+compare all six scheduling policies, or inspect the execution timeline.
+
+The free Streamlit Community Cloud instance may go to sleep after a period of
+inactivity. If you see a sleeping-app message, click **Yes, get this app back up!**
+and wait for it to start. [Streamlit Community Cloud hibernation guide](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app#app-hibernation)
 
 ## Features
 
