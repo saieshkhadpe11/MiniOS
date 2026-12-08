@@ -57,7 +57,7 @@ flowchart LR
 
 ## Installation and execution
 
-Use Python 3.9 and a GCC compiler with C++11 support. Run the following commands
+Use Python 3.9 or 3.12 and a GCC compiler with C++11 support. Run the following commands
 from the repository root. The virtual environment does not need to be activated.
 
 ### Windows PowerShell
@@ -74,10 +74,10 @@ g++ -std=c++11 -Wall -Wextra -Wpedantic -Werror src/main.cpp src/scheduler.cpp -
 
 ### Linux
 
-With Python 3.9, its `venv` module, and `g++` installed:
+With Python 3.12 (or 3.9), its `venv` module, and `g++` installed:
 
 ```bash
-python3.9 -m venv .venv
+python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 mkdir -p build
 g++ -std=c++11 -Wall -Wextra -Wpedantic -Werror src/main.cpp src/scheduler.cpp -o build/minios
@@ -88,6 +88,33 @@ Open [the local dashboard](http://localhost:8501). Press Ctrl+C in the terminal
 to stop it. The default engine path is `build/minios.exe` on Windows and
 `build/minios` on Linux. Set `MINIOS_BIN` to select another build. Use an absolute
 path when running from outside the repository.
+
+### Streamlit Community Cloud
+
+Once the deployment changes are on GitHub, open [Streamlit Community Cloud](https://share.streamlit.io/),
+choose **Create app**, and select the option to deploy a public app from GitHub.
+Use the following settings.
+
+| Setting | Value |
+| --- | --- |
+| Repository | `saieshkhadpe11/MiniOS` |
+| Branch | `main` |
+| Main file path | `streamlit_app.py` |
+| Advanced settings → Python version | `3.12` |
+| Secrets | Leave empty |
+| App URL | Accept the generated URL or choose an available subdomain |
+
+Community Cloud installs `g++` from [packages.txt](packages.txt) and the Python
+dependencies from [requirements.txt](requirements.txt). The first simulation
+after a fresh checkout compiles `build/minios`. Linux dashboard sessions share
+a file lock and publish successful builds atomically. Changes to the C++ source
+or header trigger a rebuild. A configured `MINIOS_BIN` uses the specified binary as-is.
+On Windows, build the engine before starting the existing launcher.
+
+After deployment, run a sample and select **Compare all six** to verify the
+timeline, results table, and CSV/JSON downloads. If the first simulation reports
+a compiler error, check the app's logs and the package installation status.
+See the [official deployment guide](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app).
 
 ### Command-line example
 
@@ -152,7 +179,7 @@ On Linux substitute `.venv/bin/python`. The tests check hand-calculated
 schedules and metrics, invalid arguments and workloads, simultaneous arrivals,
 idle intervals, preemption, quantum boundaries, large times, and the subprocess
 contract. The [GitHub Actions workflow](.github/workflows/ci.yml) builds and
-tests on Windows and Ubuntu.
+tests Python 3.9 on Windows and Ubuntu and Python 3.12 on Ubuntu.
 
 ## Design decisions and conventions
 
@@ -170,8 +197,11 @@ tests on Windows and Ubuntu.
   burst. Response is first start minus arrival. Utilization divides busy time by
   total simulated time from zero, and throughput divides process count by the
   same span.
-- The Python adapter validates inputs, enforces a 10-second timeout per call,
-  and parses engine results. The scheduler stays entirely in C++.
+- The Python adapter validates inputs and parses engine results. The scheduler
+  stays entirely in C++. The dashboard allows 100 processes, up to 3,000
+  estimated Round Robin slices per run, three seconds per simulation, and up
+  to 512 KiB of engine JSON per result. Each app process runs up to four engine
+  calls concurrently. Compilation has a separate 45-second timeout.
 
 ## Known limitations and future improvements
 
@@ -192,6 +222,8 @@ tests/                CLI and dashboard integration tests
 assets/screenshots/   Captures from the dashboard
 .github/workflows/    Windows and Ubuntu CI
 launch-dashboard.cmd  Windows launcher
+streamlit_app.py      Community Cloud entry point
+packages.txt          Linux compiler dependency
 requirements.txt      Python dashboard and benchmark dependencies
 CHANGELOG.md          Release history
 LICENSE              MIT license

@@ -6,7 +6,8 @@ import pandas as pd
 import streamlit as st
 
 from dashboard.engine import (
-    ALGORITHMS, FIELDS, INT_MAX, INT_MIN, SimulationError, normalize_workload, run_simulation,
+    ALGORITHMS, DASHBOARD_TIMEOUT, FIELDS, INT_MAX, INT_MIN, MAX_PROCESSES,
+    SimulationError, normalize_workload, run_simulation,
 )
 from dashboard.presentation import comparison, gantt, results_csv, summary
 from dashboard.workloads import SAMPLES, random_workload, sample_workload
@@ -17,8 +18,7 @@ COLUMN_LABELS = {
     "response": "Response",
 }
 
-st.set_page_config(page_title="MiniOS | CPU Scheduling Lab", page_icon="◈", layout="wide")
-st.markdown("""
+PAGE_HEADER = """
 <style>
 .block-container {max-width: 1450px; padding-top: 3.25rem; padding-bottom: 3rem;}
 [data-testid="stSidebar"] {border-right: 1px solid #304052;}
@@ -29,11 +29,17 @@ st.markdown("""
 .minios-title {border-left: 4px solid #4de3c1; padding-left: 1rem; margin-bottom: 1.5rem;}
 .minios-title h1 {font-size: clamp(2rem, 4vw, 3.25rem); padding: 0; line-height: 1.12;}
 .minios-title p {color: #b5c5d8; font-size: 1.05rem; margin: .35rem 0 0;}
+@media (max-width: 640px) {
+    .block-container {padding-inline: 1rem;}
+    [data-testid="stBaseButton-primary"] {width: 100%;}
+    [data-testid="stMetric"] {min-height: auto;}
+    [data-testid="stMetricValue"] {font-size: clamp(1.05rem, 4.5vw, 1.6rem);}
+}
 </style>
 <header class="minios-title">
 <h1>MiniOS</h1><p>CPU Scheduling Lab</p>
 </header>
-""", unsafe_allow_html=True)
+"""
 
 
 def set_workload(rows, algorithm=None):
@@ -76,7 +82,7 @@ def controls():
         st.button("Load sample", on_click=load_sample, use_container_width=True)
         with st.expander("Random workload"):
             st.number_input("Seed", min_value=0, max_value=INT_MAX, step=1, value=42, key="seed")
-            st.number_input("Process count", min_value=1, max_value=100, step=1, value=6,
+            st.number_input("Process count", min_value=1, max_value=MAX_PROCESSES, step=1, value=6,
                             key="process_count")
             st.button("Generate workload", on_click=generate, use_container_width=True)
     return selected
@@ -84,7 +90,7 @@ def controls():
 
 def process_editor():
     st.subheader("Workload")
-    st.caption("Edit cells directly. Use the + row to add a process, or select rows and press Delete to remove them.")
+    st.caption(f"Edit cells directly. Use the + row to add a process, or select rows and use the table toolbar to remove them. Up to {MAX_PROCESSES} processes.")
     columns = {
         field: st.column_config.NumberColumn(COLUMN_LABELS[field], min_value=minimum,
                                               max_value=INT_MAX, step=1, required=True, format="%d")
@@ -129,7 +135,7 @@ def show_results(results):
     with processes_tab:
         details = pd.DataFrame(result["processes"]).rename(columns=COLUMN_LABELS)
         st.dataframe(details, hide_index=True, use_container_width=True)
-    csv, js, _ = st.columns([1, 1, 3])
+    csv, js = st.columns(2)
     csv.download_button("Download CSV", results_csv(results), "minios-results.csv",
                         "text/csv", on_click="ignore", use_container_width=True)
     payload = results[0] if len(results) == 1 else results
@@ -138,6 +144,8 @@ def show_results(results):
 
 
 def main():
+    st.set_page_config(page_title="MiniOS | CPU Scheduling Lab", page_icon="◈", layout="wide")
+    st.markdown(PAGE_HEADER, unsafe_allow_html=True)
     state = st.session_state
     if "workload" not in state:
         state.algorithm, state.workload = sample_workload("CPU idle periods")
@@ -162,7 +170,8 @@ def main():
             workload = normalize_workload(rows)
             with st.spinner("Running the MiniOS engine…"):
                 state.results = [
-                    run_simulation(workload, key, quantum if key == "rr" else None)
+                    run_simulation(workload, key, quantum if key == "rr" else None,
+                                   timeout=DASHBOARD_TIMEOUT)
                     for key in selected
                 ]
             state.last_run = (rows, selected, quantum)
