@@ -1,12 +1,68 @@
-# MiniOS
+# MiniOS v1.0.0
 
-MiniOS is a CPU scheduling simulator for comparing six policies on the same
-workload. Use the C++11 command-line engine directly or explore schedules in the
-Streamlit dashboard. The dashboard runs the same engine for every simulation.
+**An interactive CPU scheduling simulator for operating systems education.**
 
-## Dashboard setup on Windows
+MiniOS lets you build a workload, compare six scheduling policies, and inspect
+exactly when each process runs or waits. A dependency-free C++11 engine implements
+the policies. The Python 3.9 dashboard uses Streamlit for the interface, Plotly
+for interactive charts, and pandas for tables. The dashboard and benchmark runner
+call the same executable through Python's subprocess API.
 
-From the repository root in PowerShell, with Python 3.9 and MinGW on PATH:
+## Features
+
+- Edit, add, or remove processes, or generate a repeatable workload from a seed.
+- Load samples that illustrate CPU idle periods, preemption, priority, and Round Robin.
+- Run one policy or compare all six on identical input. Set the Round Robin quantum.
+- Explore a Gantt chart with idle intervals and view per-process results, averages,
+  CPU utilization, throughput, and context switches.
+- Export engine results as JSON or per-process results and run-level metrics as CSV.
+
+## Dashboard
+
+The screenshots show the built-in **CPU idle periods** workload and results from
+the local C++ engine.
+
+![MiniOS workload editor with four sample processes](assets/screenshots/workload-editor.jpg)
+
+![FCFS metrics and execution timeline with two idle intervals](assets/screenshots/execution-timeline.jpg)
+
+![Six-policy comparison for average waiting, turnaround, response, and context switches](assets/screenshots/algorithm-comparison.jpg)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    UI["Streamlit dashboard"] --> Adapter["Python subprocess adapter"]
+    Bench["Benchmark runner"] --> Adapter
+    Adapter -->|"CLI arguments and workload on stdin"| CLI["C++11 CLI"]
+    CLI --> Engine["Scheduling engine"]
+    Engine --> CLI
+    CLI -->|"JSON on stdout"| Adapter
+    Adapter -->|"Process metrics and timeline"| UI
+    Adapter -->|"One result per simulation"| Bench
+    UI --> DashboardOutput["Plotly charts, tables, CSV and JSON"]
+    Bench --> Reports["CSV, Plotly HTML and Markdown"]
+```
+
+## Scheduling policies
+
+| CLI argument | Policy | Decision |
+| --- | --- | --- |
+| `fcfs` | First Come First Served | Run the earliest arrival to completion. |
+| `sjf` | Shortest Job First | Run the shortest ready burst to completion. |
+| `rr <quantum>` | Round Robin | Rotate the FIFO queue when each time slice expires. |
+| `priority` | Non-preemptive Priority | Run the highest-priority ready job to completion. |
+| `srtf` | Shortest Remaining Time First | Reconsider the shortest remaining burst on arrival. |
+| `preemptive-priority` | Preemptive Priority | Reconsider the highest-priority job on arrival. |
+
+## Installation and execution
+
+Use Python 3.9 and a GCC compiler with C++11 support. Run the following commands
+from the repository root. The virtual environment does not need to be activated.
+
+### Windows PowerShell
+
+With MinGW `g++` on PATH:
 
 ```powershell
 python -m venv .venv
@@ -16,11 +72,9 @@ g++ -std=c++11 -Wall -Wextra -Wpedantic -Werror src/main.cpp src/scheduler.cpp -
 .\launch-dashboard.cmd
 ```
 
-Open [http://localhost:8501](http://localhost:8501). The launcher forwards
-Streamlit flags, such as `--server.port 8502`. Press Ctrl+C in the terminal to stop
-the dashboard. The virtual environment does not need to be activated.
+### Linux
 
-## Dashboard setup on Linux
+With Python 3.9, its `venv` module, and `g++` installed:
 
 ```bash
 python3.9 -m venv .venv
@@ -30,97 +84,121 @@ g++ -std=c++11 -Wall -Wextra -Wpedantic -Werror src/main.cpp src/scheduler.cpp -
 .venv/bin/python -m streamlit run dashboard/app.py
 ```
 
-The app looks for `build/minios.exe` on Windows and `build/minios` on Linux.
-Set `MINIOS_BIN` to use a different engine. For the dashboard, relative paths in
-that variable are resolved from the repository root.
+Open [the local dashboard](http://localhost:8501). Press Ctrl+C in the terminal
+to stop it. The default engine path is `build/minios.exe` on Windows and
+`build/minios` on Linux. Set `MINIOS_BIN` to select another build. Use an absolute
+path when running from outside the repository.
 
-## Using the dashboard
+### Command-line example
 
-Edit the workload in the grid, load one of four samples, or generate a workload
-using a seed and process count. The same seed and count reproduce the same rows.
-Run one policy or compare all six on the same workload. The resulting charts show
-averages over completed processes, context switches, and execution and idle
-intervals. Hover over intervals for exact times. In comparison mode, select a
-policy to inspect its individual timeline and process table.
-
-CSV contains one row per process and algorithm, with aggregate metrics repeated
-on each row. JSON contains the original engine result for a single run or an array
-of engine results for a comparison, including their full timelines. Both exports
-use the last completed run. Each engine call has a 10-second timeout. Very large
-workloads, especially with small Round Robin quanta, can generate large timelines.
-
-Run the Phase 1 and dashboard integration tests after building the engine:
+The CLI accepts one whitespace-separated process per line on stdin, in the order
+`PID arrival burst priority`. Input ends at EOF. Invalid input yields exit status
+1 and a diagnostic on stderr. Successful runs emit one JSON object on stdout.
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-```
-
-On Linux, use `.venv/bin/python` for the same command.
-
-## Build and run on Windows
-
-From the repository root in PowerShell with MinGW on PATH:
-
-```powershell
-New-Item -ItemType Directory -Force build | Out-Null
-g++ -std=c++11 -Wall -Wextra -Wpedantic -Werror src/main.cpp src/scheduler.cpp -o build/minios.exe
 @'
 1 0 5 2
 2 1 3 0
 3 2 1 1
 '@ | .\build\minios.exe rr 2
-python -m unittest discover -s tests -v
 ```
 
-The executable reads one process per line from standard input and schedules the
-workload at EOF. Each row contains four whitespace-separated integers in this order:
-PID, arrival time, burst time, and priority. Blank lines are accepted. PIDs must be
-positive and unique, arrivals must be nonnegative, and bursts must be positive.
-Priority accepts any signed 32-bit integer, with smaller values indicating higher
-priority. Round Robin takes a positive integer quantum as its second argument.
-Input integers are signed 32-bit and the simulation clock uses 64-bit integers.
+The equivalent Linux command is `printf '1 0 5 2\n2 1 3 0\n3 2 1 1\n' | ./build/minios rr 2`.
 
-For automated callers, pass the workload on stdin and parse stdout as a single
-JSON object. Input errors produce exit code 1, an empty stdout, and a diagnostic
-on stderr. Run the executable with `--help` for usage. Tests default to
-`build/minios.exe` on Windows. Set `MINIOS_BIN` to test a different build.
+## Benchmarks
 
-## Scheduling policies
+The release benchmark ran **216 simulations on 36 workloads** using seeds
+`17`, `42`, and `101`, with 24 and 48 processes per scenario and a Round Robin
+quantum of 3. Each workload has equal weight in the table. Times are simulation
+units, throughput is completed processes per simulated time unit, and context
+switches are mean counts per workload.
 
-| CLI value | Algorithm | Selection rule |
-| --- | --- | --- |
-| `fcfs` | First Come First Served | Earliest arrival |
-| `sjf` | Shortest Job First | Smallest burst among ready processes, non-preemptive |
-| `rr` | Round Robin | FIFO ready queue with a configurable time quantum |
-| `priority` | Priority | Highest priority among ready processes, non-preemptive |
-| `srtf` | Shortest Remaining Time First | Smallest remaining burst, reconsidered on arrivals |
-| `preemptive-priority` | Preemptive Priority | Highest priority, reconsidered on arrivals |
+| Policy | Waiting | Turnaround | Response | CPU utilization | Throughput | Context switches |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| FCFS | 148.49 | 158.75 | 148.49 | 89.89% | 0.1564 | 33.56 |
+| SJF | 114.18 | 124.44 | 114.18 | 89.89% | 0.1564 | 33.56 |
+| RR | 225.83 | 236.09 | 33.54 | 89.89% | 0.1564 | 133.39 |
+| Priority | 150.03 | 160.29 | 150.03 | 89.89% | 0.1564 | 33.56 |
+| SRTF | 113.43 | 123.69 | 110.89 | 89.89% | 0.1564 | 35.56 |
+| Preemptive Priority | 150.68 | 160.94 | 145.93 | 89.89% | 0.1564 | 36.31 |
 
-Equal ranks are resolved by earliest arrival and then input order. In preemptive
-policies, an arrival with rank equal to the running process lets it continue.
-Round Robin queues arrivals in arrival and input order, including arrivals at the
-exact quantum boundary, before requeuing the expired process.
+SRTF produced the lowest mean waiting and turnaround on this workload set.
+Round Robin produced the lowest mean response and the most context switches.
+Utilization and throughput were identical across policies because all six
+keep the CPU busy whenever work is ready and dispatch costs zero simulated time.
 
-## JSON results
+Rebuild the engine first, then run the benchmark with the project environment.
 
-- `algorithm` identifies the policy. `quantum` appears for Round Robin.
-- `processes` preserves input order and reports each original field plus
-  `completion`, `turnaround` (completion minus arrival), `waiting` (turnaround
-  minus burst), and `response` (first start minus arrival).
-- `timeline` contains half-open Gantt intervals with `start`, `end`, and `pid`.
-  Idle periods have a JSON `null` PID. Contiguous intervals for the same PID are
-  coalesced, including consecutive uncontested Round Robin quanta.
-- `elapsed_time` spans time zero through the last completion and includes initial
-  and intermediate idle time. `busy_time` and `idle_time` partition that span.
-  `cpu_utilization` is busy time divided by elapsed time, expressed as a percentage.
-  `throughput` is completed processes per elapsed time unit.
-- `context_switches` counts direct handoffs between distinct processes.
-  Initial dispatch and transitions into or out of idle time are excluded.
+```powershell
+.\.venv\Scripts\python.exe benchmarks/run_benchmarks.py
+```
 
-The model assumes one CPU, one CPU burst per process, and zero dispatch cost.
-I/O, multiple CPUs, and priority aging are outside Phase 1. Workloads with many
-alternating dispatches can produce large timelines.
+On Linux use `.venv/bin/python benchmarks/run_benchmarks.py`. Use `--output DIR`
+to write to a separate directory. See the [method and summary](benchmarks/results/summary.md),
+[workload inputs](benchmarks/results/workloads.csv), [individual runs](benchmarks/results/runs.csv),
+[scenario means](benchmarks/results/scenario-means.csv), and
+[interactive charts](benchmarks/results/comparison.html). Download and open the
+HTML in a browser with internet access to load Plotly from its CDN.
 
-The reusable engine is exposed in `src/scheduler.h`. The CLI handles input parsing
-and JSON serialization. The test suite uses hand-calculated timelines and metrics
-and covers scheduling ties, idle time, invalid input, and large clock values.
+## Testing and CI
+
+Build the engine and install the Python dependencies before running the suite.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+On Linux substitute `.venv/bin/python`. The tests check hand-calculated
+schedules and metrics, invalid arguments and workloads, simultaneous arrivals,
+idle intervals, preemption, quantum boundaries, large times, and the subprocess
+contract. The [GitHub Actions workflow](.github/workflows/ci.yml) builds and
+tests on Windows and Ubuntu.
+
+## Design decisions and conventions
+
+- Each process has a unique positive PID, a nonnegative arrival, a positive
+  burst, and a signed priority. A lower number means higher priority. Inputs and
+  the Round Robin quantum are signed 32-bit integers. The simulation uses a 64-bit clock.
+- Equal ranks resolve by arrival and then input order. An equal-ranked arrival
+  leaves a running job in place. Round Robin admits arrivals at the exact quantum
+  boundary before requeuing the expired process.
+- The Gantt chart uses half-open intervals `[start, end)`; idle has a JSON
+  `null` PID. Adjacent intervals for one PID are merged. A context switch counts
+  a direct handoff between different processes, excluding initial dispatch and
+  transitions through idle time.
+- Turnaround is completion minus arrival. Waiting is turnaround minus the
+  burst. Response is first start minus arrival. Utilization divides busy time by
+  total simulated time from zero, and throughput divides process count by the
+  same span.
+- The Python adapter validates inputs, enforces a 10-second timeout per call,
+  and parses engine results. The scheduler stays entirely in C++.
+
+## Known limitations and future improvements
+
+MiniOS models one CPU, a single known CPU burst per process, and zero dispatch
+cost. The model omits I/O, CPU migration, and cache effects. Results describe the
+simulated workload and do not predict host execution time. Small quanta can
+produce large timelines. Future extensions could model context-switch costs,
+priority aging, multiple CPU bursts, and multicore scheduling.
+
+## Repository structure
+
+```text
+src/                  C++11 scheduler and JSON CLI
+dashboard/            Streamlit app, adapter, charts, and workload tools
+.streamlit/           Dashboard theme
+benchmarks/           Reproducible runner and generated reports
+tests/                CLI and dashboard integration tests
+assets/screenshots/   Captures from the dashboard
+.github/workflows/    Windows and Ubuntu CI
+launch-dashboard.cmd  Windows launcher
+requirements.txt      Python dashboard and benchmark dependencies
+CHANGELOG.md          Release history
+LICENSE              MIT license
+```
+
+## License
+
+MiniOS source is available under the [MIT License](LICENSE), copyright 2026
+Saiesh Khadpe. Separately installed dependencies retain their own licenses,
+including Apache 2.0 for Streamlit, MIT for Plotly.py, and BSD 3-Clause for pandas.
